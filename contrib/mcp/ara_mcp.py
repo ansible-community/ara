@@ -16,7 +16,7 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
 import httpx
-from mcp.server import Server
+from mcp.server import NotificationOptions, Server
 from mcp.server.models import InitializationOptions
 from mcp.server.stdio import stdio_server
 from mcp.types import Tool, TextContent
@@ -1597,7 +1597,10 @@ async def main():
     init_options = InitializationOptions(
         server_name="ara-records-ansible",
         server_version=SERVER_VERSION,
-        capabilities={},
+        capabilities=server.get_capabilities(
+            notification_options=NotificationOptions(),
+            experimental_capabilities={},
+        ),
     )
 
     async with stdio_server() as (read_stream, write_stream):
