@@ -63,7 +63,7 @@ class HttpClient:
 
 
 class AraHttpClient:
-    def __init__(self, endpoint="http://127.0.0.1:8000", auth=None, cert=None, timeout=30, verify=True):
+    def __init__(self, endpoint="http://127.0.0.1:8000", auth=None, cert=None, timeout=30, verify=True, register=True):
         self.log = logging.getLogger(__name__)
         self.endpoint = endpoint
         self.auth = auth
@@ -73,7 +73,18 @@ class AraHttpClient:
         self.client = HttpClient(
             endpoint=self.endpoint, timeout=self.timeout, auth=self.auth, cert=self.cert, verify=self.verify
         )
-        active_client._instance = weakref.ref(self)
+        if register:
+            active_client._instance = weakref.ref(self)
+
+    def isolated(self):
+        return AraHttpClient(
+            endpoint=self.endpoint,
+            timeout=self.timeout,
+            auth=self.auth,
+            cert=self.cert,
+            verify=self.verify,
+            register=False,
+        )
 
     def _request(self, method, url, **kwargs):
         func = getattr(self.client, method)

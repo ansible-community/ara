@@ -38,7 +38,7 @@ RETURN = """
 class LookupModule(LookupBase):
     def __init__(self, *args, **kwargs):
         super(LookupModule, self).__init__(*args, **kwargs)
-        self.client = client_utils.active_client()
+        self.client = client_utils.active_client().isolated()
 
     def run(self, terms, variables, **kwargs):
         ret = []

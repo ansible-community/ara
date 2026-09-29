@@ -94,7 +94,7 @@ class ActionModule(ActionBase):
 
     def __init__(self, *args, **kwargs):
         super(ActionModule, self).__init__(*args, **kwargs)
-        self.client = client_utils.active_client()
+        self.client = client_utils.active_client().isolated()
 
     # TODO: We should move code like this in some form of common util library
     # this is largely taken how the callback does it

@@ -57,7 +57,7 @@ class ActionModule(ActionBase):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.client = client_utils.active_client()
+        self.client = client_utils.active_client().isolated()
 
     def run(self, tmp=None, task_vars=None):
         if task_vars is None:

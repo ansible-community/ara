@@ -126,7 +126,7 @@ class ActionModule(ActionBase):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.client = client_utils.active_client()
+        self.client = client_utils.active_client().isolated()
 
     def create_or_update_key(self, playbook, key, value, type):
         changed = False
