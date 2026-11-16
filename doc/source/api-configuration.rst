@@ -377,6 +377,21 @@ ARA_DATABASE_OPTIONS
 
 Database options to pass to the Django database backend.
 
+.. note::
+    When the default ``django.db.backends.sqlite3`` engine is in use, ara defaults the
+    ``transaction_mode`` option to ``"IMMEDIATE"``. Write transactions then take the
+    database write lock upfront and wait for the driver's ``timeout`` instead of failing
+    immediately with "database is locked" when another writer is recording at the same time.
+    Options provided here always take priority and
+    ``ARA_DATABASE_OPTIONS='@json {"transaction_mode": "DEFERRED"}'`` restores the sqlite
+    default. Other database engines and third-party engine strings are unaffected.
+
+    sqlite still serializes writers: a write waits up to the driver's ``timeout`` (5 seconds
+    unless a different ``timeout`` is provided here), and an api client that gives up first
+    reports a timeout of its own rather than an error response. Recordings that contend often
+    are better served by recording into separate databases, for example with the
+    :ref:`distributed sqlite backend <distributed-sqlite-backend>`.
+
 ARA_DEBUG
 ~~~~~~~~~
 

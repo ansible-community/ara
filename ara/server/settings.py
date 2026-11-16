@@ -116,6 +116,18 @@ DATABASE_PORT = settings.get("DATABASE_PORT", None)
 DATABASE_CONN_MAX_AGE = settings.get("DATABASE_CONN_MAX_AGE", 0)
 DATABASE_OPTIONS = settings.get("DATABASE_OPTIONS", {})
 
+# sqlite's default DEFERRED transactions take the write lock at the first write and the upgrade
+# attempt fails immediately, ignoring the driver's busy timeout, when another writer already
+# holds it: concurrent writers (like the callback's thread pools) silently lose records. IMMEDIATE
+# transactions take the lock upfront and wait for `timeout` instead, so default to them for the
+# django sqlite backend.
+# In other words: this makes is far less likely to run into lock concurrency issues when using sqlite.
+# Note about the copy of DATABASE_OPTIONS: dynaconf's live object and is also written verbatim to the
+# auto-generated settings file, which must record what the user provided rather than what we resolved.
+database_options = dict(DATABASE_OPTIONS)
+if DATABASE_ENGINE == "django.db.backends.sqlite3":
+    database_options.setdefault("transaction_mode", "IMMEDIATE")
+
 DATABASES = {
     "default": {
         "ENGINE": "ara.server.db.backends.distributed_sqlite" if DISTRIBUTED_SQLITE else DATABASE_ENGINE,
@@ -125,7 +137,7 @@ DATABASES = {
         "HOST": DATABASE_HOST,
         "PORT": DATABASE_PORT,
         "CONN_MAX_AGE": DATABASE_CONN_MAX_AGE,
-        "OPTIONS": DATABASE_OPTIONS,
+        "OPTIONS": database_options,
     }
 }
 
