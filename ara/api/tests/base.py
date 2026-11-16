@@ -378,12 +378,15 @@ def _full_facts(name, address, distribution, version, kernel, processors, memtot
             "real": {"total": memtotal, "used": int(memtotal * 0.4)},
             "swap": {"cached": 0, "total": 0},
         },
+        # size_available is part of what ansible reports for a mount and the ui subtracts it
+        # from size_total to draw the disk usage bar.
         "ansible_mounts": [
             {
                 "device": "/dev/nvme0n1p2",
                 "fstype": "xfs",
                 "mount": "/",
                 "options": "rw,seclabel",
+                "size_available": 421680627712,
                 "size_total": 512110190592,
             },
             {
@@ -391,7 +394,17 @@ def _full_facts(name, address, distribution, version, kernel, processors, memtot
                 "fstype": "vfat",
                 "mount": "/boot/efi",
                 "options": "rw",
+                "size_available": 670433280,
                 "size_total": 671088640,
+            },
+            # A mount whose statvfs failed, a stale nfs handle for instance, is reported with its
+            # device and its path but with no size at all, and the usage bar of the host report has
+            # to skip such a mount instead of reaching for a size that is not there.
+            {
+                "device": "nfs.example.com:/backup",
+                "fstype": "nfs4",
+                "mount": "/mnt/backup",
+                "options": "rw",
             },
         ],
         "ansible_processor": ["0", "0", "AMD EPYC 9654 96-Core Processor"],

@@ -16,13 +16,18 @@ def duration_from_seconds(seconds):
 
 @register.filter(name="format_duration")
 def format_duration(duration):
-    if duration is not None:
-        return duration[:-4]
-    return duration
+    # A task interrupted while it was in flight has no duration, and the cell of the report is
+    # better left empty than displaying python's None to the user.
+    if duration is None:
+        return ""
+    return duration[:-4]
 
 
 @register.filter(name="format_date")
 def format_datetime(datetime):
+    # The same interrupted task has no end to format either, and parsing it is a hard error.
+    if datetime is None:
+        return ""
     return parse_datetime(datetime).strftime("%d %b %Y %H:%M:%S %z")
 
 
