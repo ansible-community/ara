@@ -128,7 +128,5 @@ class DatabaseWrapperTestCase(SimpleTestCase):
             self.assertEqual(wrapper.transaction_mode, "IMMEDIATE")
 
     def test_provided_mode_reaches_the_connection(self):
-        with connected_wrapper(
-            SQLiteWrapper, DATABASE_OPTIONS='@json {"transaction_mode": "DEFERRED"}'
-        ) as wrapper:
+        with connected_wrapper(SQLiteWrapper, DATABASE_OPTIONS='@json {"transaction_mode": "DEFERRED"}') as wrapper:
             self.assertEqual(wrapper.transaction_mode, "DEFERRED")

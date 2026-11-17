@@ -431,7 +431,7 @@ class CallbackModule(CallbackBase):
         self.ignored_file_patterns = []
         for pattern in self.ignored_files:
             if pattern.startswith("regex:"):
-                regex_pattern = pattern[len("regex:"):]
+                regex_pattern = pattern[len("regex:") :]
                 try:
                     compiled_pattern = re.compile(regex_pattern)
                     self.ignored_file_patterns.append((pattern, None, compiled_pattern))

@@ -10,9 +10,7 @@ config = """
 callback_plugins={}
 action_plugins={}
 lookup_plugins={}
-""".format(
-    callback_plugins, action_plugins, lookup_plugins
-)
+""".format(callback_plugins, action_plugins, lookup_plugins)
 
 if __name__ == "__main__":
     print(config.strip())

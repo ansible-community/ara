@@ -12,9 +12,7 @@ exports = """
 export ANSIBLE_CALLBACK_PLUGINS=${{ANSIBLE_CALLBACK_PLUGINS:-}}${{ANSIBLE_CALLBACK_PLUGINS+:}}{}
 export ANSIBLE_ACTION_PLUGINS=${{ANSIBLE_ACTION_PLUGINS:-}}${{ANSIBLE_ACTION_PLUGINS+:}}{}
 export ANSIBLE_LOOKUP_PLUGINS=${{ANSIBLE_LOOKUP_PLUGINS:-}}${{ANSIBLE_LOOKUP_PLUGINS+:}}{}
-""".format(
-    callback_plugins, action_plugins, lookup_plugins
-)
+""".format(callback_plugins, action_plugins, lookup_plugins)
 
 if "VIRTUAL_ENV" in os.environ:
     """PYTHONPATH may be exported when 'ara' module is installed in a

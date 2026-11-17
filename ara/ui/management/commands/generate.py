@@ -105,7 +105,7 @@ class Command(BaseCommand):
                 current_page_results=None,
                 search_form=None,
                 page="playbook",
-                **self.DEFAULT_PARAMS
+                **self.DEFAULT_PARAMS,
             )
 
         # Files
@@ -144,7 +144,7 @@ class Command(BaseCommand):
                 page="host",
                 results=formatted_results,
                 search_form=None,
-                **self.DEFAULT_PARAMS
+                **self.DEFAULT_PARAMS,
             )
 
         # Results

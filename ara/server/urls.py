@@ -13,8 +13,8 @@ from rest_framework.views import APIView
 from ara.setup import ara_version as ARA_VERSION
 
 
-# fmt: off
 class APIIndex(APIView):
+    # fmt: off
     def get(self, request):
         return Response({
             "kind": "ara",
@@ -27,6 +27,7 @@ class APIIndex(APIView):
         })
 
 
+# fmt: off
 urlpatterns = [
     path("", include("ara.ui.urls")),
     path("api/", APIIndex.as_view(), name='api-index'),
