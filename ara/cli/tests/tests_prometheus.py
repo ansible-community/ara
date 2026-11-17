@@ -2,21 +2,30 @@
 # GNU General Public License v3.0+ (see COPYING or https://www.gnu.org/licenses/gpl-3.0.txt)
 
 """
-Unit tests for the ara prometheus exporter's activity counters.
+Unit tests for the ara prometheus exporter.
 
-These do not touch a database or the network: they drive AraCollector with a
-small fake client that returns a canned playbook listing, so they run wherever
-prometheus_client is installed without any ara server setup.
+The counter and histogram tests do not touch a database or the network: they
+drive AraCollector with a small fake client that returns a canned playbook
+listing, so they run wherever prometheus_client is installed without any ara
+server setup. Their focus is the ara_recorded_playbooks_by_* counters and their
+zero-seeding, which is what keeps the by-controller/user/version breakdown
+panels consistent with each other (see contrib/prometheus/README.rst).
 
-The focus is the ara_recorded_playbooks_by_* counters and their zero-seeding,
-which is what keeps the by-controller/user/version breakdown panels consistent
-with each other (see contrib/prometheus/README.rst).
+The exporter count test drives AraCollector against the shared synthetic
+recording (ara.api.tests.base) over the Django test client, so the exported
+counts per status are pinned end to end: real API filters, real serializers and
+the exporter's status derivation, all against one recording whose exact object
+counts the fixture module already declares.
 """
 
+import json
 import logging
 import unittest
 
-from ara.cli.prometheus import HAS_PROMETHEUS_CLIENT, TERMINAL_PLAYBOOK_STATUSES
+from django.test import Client
+
+from ara.api.tests import base
+from ara.cli.prometheus import HAS_PROMETHEUS_CLIENT, PLAYBOOK_STATUSES, TERMINAL_PLAYBOOK_STATUSES
 
 if HAS_PROMETHEUS_CLIENT:
     from ara.cli.prometheus import AraCollector
@@ -195,6 +204,155 @@ class TaskDurationTestCase(unittest.TestCase):
     def test_task_limit_zero_disables_the_collector(self):
         # --task-limit 0 must not query ara at all and must emit nothing.
         self.assertEqual(self._families([_task(1, "0:00:10")], task_limit=0), {})
+
+
+class ApiTestClient(object):
+    """
+    A stand-in for the ara http/offline client backed by the Django test client.
+
+    AraCollector calls client.get(path, **params) and reads "count" and
+    "results" from the parsed response; this adapter forwards those as query
+    parameters and returns the parsed JSON, so the exporter runs its real
+    queries, against the real API views and filters, inside the test
+    transaction.
+    """
+
+    def __init__(self):
+        self._client = Client()
+
+    def get(self, path, **params):
+        response = self._client.get(path, params)
+        if response.status_code != 200:
+            raise RuntimeError("%s(%r) -> HTTP %s" % (path, params, response.status_code))
+        return json.loads(response.content)
+
+
+def _labeled_samples(family):
+    return {sample.labels["status"]: sample.value for sample in family.samples}
+
+
+@unittest.skipUnless(HAS_PROMETHEUS_CLIENT, "prometheus_client is not installed")
+class ExporterCountTestCase(base.RecordedPlaybookTestCase):
+    """
+    Pin the exporter's exported numbers per status against the shared recording.
+
+    The collector is driven with refresh_interval=0 so collect() builds fresh
+    from the recording on each call. Expectations are the counts the fixture
+    module declares (ara.api.tests.base) or the recording's own fields, so a
+    fixture change moves them in lockstep, while a schema or derivation change
+    that quietly moves a row between statuses turns this red.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.collector = AraCollector(
+            client=ApiTestClient(),
+            log=logging.getLogger("test"),
+            refresh_interval=0,
+        )
+        families = {family.name: family for family in self.collector.collect()}
+        # A refresh that raised swallows the error into ara_up=0 and simply
+        # omits families; fail on that here instead of on a confusing KeyError.
+        self.assertEqual(families["ara_up"].samples[0].value, 1.0)
+        self.families = families
+
+    def test_api_reports_the_fixture_counts(self):
+        # Cross-check the fixture module against the API itself, using filter
+        # combinations mirroring _collect_results: if this fails, the fixture
+        # and the API disagree. Exporter drift is the partition test's job.
+        client = ApiTestClient()
+        queries = {
+            "ok": {"status": "ok", "changed": "false"},
+            "changed": {"status": "ok", "changed": "true"},
+            "failed": {"status": "failed", "ignore_errors": "false"},
+            "ignored": {"status": "failed", "ignore_errors": "true"},
+            "skipped": {"status": "skipped"},
+            "unreachable": {"status": "unreachable"},
+            "unknown": {"status": "unknown"},
+        }
+        for status, filters in queries.items():
+            self.assertEqual(
+                client.get("/api/v1/results", limit=1, **filters)["count"], base.EXPECTED_RESULT_COUNTS[status]
+            )
+
+    def test_result_counts_per_derived_status(self):
+        # ara derives the status it displays (ok+changed -> changed,
+        # failed+ignore_errors -> ignored); the exporter partitions the whole
+        # database by those seven derived statuses and they must form a clean
+        # partition of the recording.
+        counts = _labeled_samples(self.families["ara_results"])
+        self.assertEqual(counts, {status: float(n) for status, n in base.EXPECTED_RESULT_COUNTS.items()})
+        self.assertEqual(sum(counts.values()), float(base.EXPECTED_ITEM_COUNTS["results"]))
+
+    def test_playbook_and_task_counts_per_status(self):
+        # One playbook in the recording, under the status it ended with (the
+        # interrupted run); every other status is exported at zero so the
+        # series stay stable. Pin against the recording, not literals.
+        playbooks = _labeled_samples(self.families["ara_playbooks"])
+        self.assertEqual(playbooks, {status: float(status == self.playbook.status) for status in PLAYBOOK_STATUSES})
+
+        # Task counts are keyed by the playbook-ish statuses ara exposes and
+        # come straight from the fixture's declared task status counts.
+        tasks = _labeled_samples(self.families["ara_tasks"])
+        expected_tasks = {status: 0.0 for status in PLAYBOOK_STATUSES}
+        for status, n in base.EXPECTED_TASK_STATUS_COUNTS.items():
+            expected_tasks[status] = float(n)
+        self.assertEqual(tasks, expected_tasks)
+        self.assertEqual(sum(tasks.values()), float(base.EXPECTED_ITEM_COUNTS["tasks"]))
+
+    def test_host_rollup_and_hostname_breakdown(self):
+        self.assertEqual(self.families["ara_hosts"].samples[0].value, float(base.EXPECTED_ITEM_COUNTS["hosts"]))
+
+        # The breakdown carries one sample per (hostname, status) pair, summing
+        # the counters ara stores on each host row. Pin the full labelled
+        # vector, not just the per-status sums: totals-preserving
+        # misattribution of counts between hostnames must not pass.
+        expected = {
+            "%s/%s" % (name, status): float(value)
+            for name, stats in base.EXPECTED_HOST_STATS.items()
+            for status, value in stats.items()
+        }
+        actual = {
+            "%s/%s" % (sample.labels["hostname"], sample.labels["status"]): sample.value
+            for sample in self.families["ara_hosts_by_hostname"].samples
+        }
+        self.assertEqual(actual, expected)
+
+    def test_counters_tally_the_playbook_once(self):
+        # The monotonic counters fold the one terminal playbook in exactly once,
+        # under its final status, across every breakdown dimension. prometheus_
+        # client appends _total to the samples of a CounterMetricFamily, not to
+        # the family name itself.
+        for dimension in ("controller", "ansible_version", "python_version", "user"):
+            counter = self.families["ara_recorded_playbooks_by_%s" % dimension]
+            self.assertTrue(all(sample.name.endswith("_total") for sample in counter.samples))
+            self.assertEqual(sum(sample.value for sample in counter.samples), 1.0)
+            failed = [sample for sample in counter.samples if sample.labels["status"] == "failed"]
+            self.assertEqual([sample.value for sample in failed], [1.0])
+
+    def test_window_and_freshness_gauges(self):
+        self.assertEqual(self.families["ara_playbooks_window"].samples[0].value, 1.0)
+        self.assertEqual(self.families["ara_tasks_window"].samples[0].value, float(base.EXPECTED_ITEM_COUNTS["tasks"]))
+        self.assertEqual(self.families["ara_hosts_window"].samples[0].value, float(base.EXPECTED_ITEM_COUNTS["hosts"]))
+
+        # The recording holds a single playbook and it is not running, so the
+        # gauge reports its start (ordering across playbooks is untested here)
+        # and the stuck-playbook metric must not be emitted at all.
+        started = [s.value for s in self.families["ara_last_playbook_started_timestamp_seconds"].samples]
+        self.assertEqual(len(started), 1)
+        self.assertAlmostEqual(started[0], self.playbook.started.timestamp(), places=6)
+        self.assertNotIn("ara_running_playbook_oldest_started_timestamp_seconds", self.families)
+
+    def test_collector_reports_itself_up(self):
+        # A refresh against a reachable ara flips ara_up and records no errors;
+        # this is the signal alerts page on, so it must survive the fixture run.
+        up = {
+            family.name: family.samples[0].value
+            for family in self.collector.collect()
+            if family.name in ("ara_up", "ara_scrape_errors")
+        }
+        self.assertEqual(up["ara_up"], 1.0)
+        self.assertEqual(up["ara_scrape_errors"], 0.0)
 
 
 if __name__ == "__main__":
