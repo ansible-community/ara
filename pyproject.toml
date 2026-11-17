@@ -164,9 +164,11 @@ directory = "reports"
 
 [tool.flake8]
 max-line-length = 120
+# E203: black formats slices as "x[a :]"; pycodestyle flags the space as E203.
 extend-ignore = [
     "E123",
     "E125",
+    "E203",
     "E741",
 ]
 enable-extensions = [
@@ -208,7 +210,10 @@ line_length = 120
 
 [tool.black]
 line-length = 120
-exclude = "[migrations|ara/setup/_version.py]"
+# A regex, matched against the path: exclude generated version files and
+# migrations only. A bracket expression like "[migrations|...]" is a character
+# class and silently excludes nearly every file instead.
+exclude = "(^|/)migrations/|ara/setup/_version\\.py"
 
 [tool.sphinx-pyproject]
 copyright = "2024, ARA Records Ansible authors"
