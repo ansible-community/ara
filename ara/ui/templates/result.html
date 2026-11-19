@@ -3,6 +3,7 @@
 {% load datetime_formatting %}
 {% load diff_result %}
 {% load static_url %}
+{% load nested_results %}
 
 {% block title %}| Result #{{ result.id }}: [{{ result.status }}] {{ result.task.action }} on {{ result.host.name }} for "{{ result.task.name }}"{% endblock title %}
 {% block body %}
@@ -104,7 +105,7 @@
                 {% if field == "diff" %}
                   {{ value | diff_result | format_data | safe }}
                 {% elif field == "results" %}
-                  {% include "partials/nested_results.html" with results=value %}
+                  {% nested_results value %}
                 {% else %}
                   {{ value | format_data | safe }}
                 {% endif %}

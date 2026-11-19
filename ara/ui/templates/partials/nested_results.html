@@ -2,6 +2,14 @@
 {% load datetime_formatting %}
 {% load diff_result %}
 
+{% if string_results %}
+  {# Some modules, like the package ones, return a flat list of strings rather than nested loop results #}
+  <ul class="list-unstyled">
+    {% for item in string_results %}
+      <li>{{ item | format_data | safe }}</li>
+    {% endfor %}
+  </ul>
+{% endif %}
 {% for result in results %}
   {% with index=forloop.counter %}
     <h4 id="result_{{ index }}"><strong>Result #{{ index }}</strong></h4>
