@@ -13,8 +13,14 @@ They can be in the form of documentation, feedback and comments, suggestions and
 ideas, issues and bug reports, or just helping out other users in the
 `chat rooms <https://ara.recordsansible.org/community/>`_.
 
-If you would like to contribute financially: ara is a non-commercial project but it still incurs expenses like hosting, development, maintenance, testing & CI.
-If ara has been helpful or useful to you, consider ordering stickers or leaving a tip: https://ko-fi.com/rfc2549
+ara is a non-commercial project but it still incurs expenses like hosting,
+development, maintenance, testing & CI.
+
+If ara has been helpful or useful to you, consider ordering stickers or leaving
+a tip: https://ko-fi.com/rfc2549
+
+For sponsoring infrastructure like hardware or servers for CI and hosting,
+email: opensource [at] rfc2549.ca.
 
 Code contributions
 ------------------
@@ -99,7 +105,7 @@ For the ara repository there are currently five jobs that run on pull requests:
 - tests/ansible-integration (runs ``tox -e ansible-integration``)
 - tests/container-images (builds and tests `container images <https://codeberg.org/ansible-community/ara/src/branch/master/contrib/container-images>`_)
 
-These jobs run from a fedora-42 based container image spun up by the forgejo runner in podman.
+These jobs run from a fedora-45 based container image spun up by the forgejo runner in podman.
 The script to build this image is available here: https://codeberg.org/ansible-community/ara/src/branch/master/contrib/container-images/fedora-ci-image.sh.
 
 It is built periodically and published on Codeberg: https://codeberg.org/ansible-community/-/packages/container/ara%2Ffedora-ci-image/latest
@@ -107,7 +113,7 @@ It is built periodically and published on Codeberg: https://codeberg.org/ansible
 For ``tests/container-images``, we go a step further: we create an OpenStack VM with Ansible,
 synchronize the git repo on it and then run the job there instead.
 This prevents relying on "docker in docker" and paves the way to test different scenarios
-against multiple distributions with ara-collection.
+against multiple distributions with `ara-collection <https://codeberg.org/ansible-community/ara-collection>`_.
 
 Finally, where relevant and possible, jobs that run Ansible integration tests
 use ara to record playbook results to https://demo.recordsansible.org.
