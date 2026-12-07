@@ -44,6 +44,7 @@ htmlcov/
 .coverage
 .coverage.*
 .cache
+.nox/
 nosetests.xml
 coverage.xml
 *,cover
@@ -97,6 +98,7 @@ ENV/
 # Rope project settings
 .ropeproject
 
+.ansible/.lock
 db.sqlite3
 www/
 data/
