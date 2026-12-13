@@ -460,27 +460,6 @@
   color: var(--bs-danger);
 }
 
-.interface-addresses {
-  font-size: 0.75rem;
-  color: var(--bs-secondary-color);
-}
-
-.interface-address {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  margin-bottom: 0.125rem;
-}
-
-.interface-address:last-child {
-  margin-bottom: 0;
-}
-
-.interface-address-type {
-  font-weight: 500;
-  min-width: 2rem;
-}
-
 .expand-interfaces {
   font-size: 0.75rem;
   color: var(--bs-secondary);
