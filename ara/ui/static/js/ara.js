@@ -166,44 +166,54 @@ GNU General Public License v3.0+ (see COPYING or https://www.gnu.org/licenses/gp
     // Copy to Clipboard
     // =========================================================================
 
-    window.copyToClipboard = function(text) {
+    window.copyToClipboard = function(text, button) {
+        // The single copy implementation every copy button uses. Feedback is an
+        // icon swap on the triggering `button` -- a check, or a cross when the
+        // clipboard refused -- reverted after 1.5s; there is no toast. The
+        // returned Promise never rejects, so inline onclick handlers cannot
+        // leak unhandled rejections.
         var textToCopy = typeof text === 'string' ? text : JSON.stringify(text);
 
-        if (navigator.clipboard && window.isSecureContext) {
-            navigator.clipboard.writeText(textToCopy).then(function() {
-                showCopyToast();
-            }).catch(function(err) {
-                console.error('Failed to copy:', err);
-            });
-        } else {
-            var textArea = document.createElement('textarea');
-            textArea.value = textToCopy;
-            textArea.style.position = 'fixed';
-            textArea.style.left = '-999999px';
-            textArea.style.top = '-999999px';
-            document.body.appendChild(textArea);
-            textArea.focus();
-            textArea.select();
-            try {
-                document.execCommand('copy');
-                showCopyToast();
-            } catch (err) {
-                console.error('Failed to copy:', err);
-            }
-            textArea.remove();
-        }
-    };
+        var swapIcon = function(ok) {
+            if (!button) return;
+            var icon = button.querySelector('i');
+            if (!icon) return;
+            icon.className = ok ? 'bi bi-check2' : 'bi bi-x2';
+            setTimeout(function() {
+                icon.className = 'bi bi-clipboard';
+            }, 1500);
+        };
 
-    function showCopyToast() {
-        var toastEl = document.getElementById('copyToast');
-        if (toastEl && typeof bootstrap !== 'undefined') {
-            var toast = new bootstrap.Toast(toastEl, {
-                autohide: true,
-                delay: 2000
+        if (navigator.clipboard && window.isSecureContext) {
+            return navigator.clipboard.writeText(textToCopy).then(function() {
+                swapIcon(true);
+            }, function(err) {
+                swapIcon(false);
+                console.error('Failed to copy:', err);
             });
-            toast.show();
         }
-    }
+
+        var textArea = document.createElement('textarea');
+        textArea.value = textToCopy;
+        textArea.style.position = 'fixed';
+        textArea.style.left = '-999999px';
+        textArea.style.top = '-999999px';
+        document.body.appendChild(textArea);
+        textArea.focus();
+        textArea.select();
+        var ok = false;
+        try {
+            ok = document.execCommand('copy');
+        } catch (err) {
+            ok = false;
+        }
+        textArea.remove();
+        swapIcon(ok);
+        if (!ok) {
+            console.error('Failed to copy: the copy command was rejected');
+        }
+        return Promise.resolve();
+    };
 
     // =========================================================================
     // Tooltips

@@ -138,7 +138,7 @@
                     </div>
                     <div class="fact-value">
                         {{ host.facts.ansible_user_id }}
-                        <button class="copy-btn" onclick="copyToClipboard('{{ host.facts.ansible_user_id|escapejs }}')" title="Copy user" aria-label="Copy user">
+                        <button class="copy-btn" onclick="copyToClipboard('{{ host.facts.ansible_user_id|escapejs }}', this)" title="Copy user" aria-label="Copy user">
                             <i class="bi bi-clipboard"></i>
                         </button>
                     </div>
@@ -350,7 +350,7 @@
                     </div>
                     <div class="fact-value">
                         {{ host.facts.ansible_hostname }}
-                        <button class="copy-btn" onclick="copyToClipboard('{{ host.facts.ansible_hostname|escapejs }}')" title="Copy hostname" aria-label="Copy hostname">
+                        <button class="copy-btn" onclick="copyToClipboard('{{ host.facts.ansible_hostname|escapejs }}', this)" title="Copy hostname" aria-label="Copy hostname">
                             <i class="bi bi-clipboard"></i>
                         </button>
                     </div>
@@ -365,7 +365,7 @@
                     </div>
                     <div class="fact-value">
                         {{ host.facts.ansible_fqdn }}
-                        <button class="copy-btn" onclick="copyToClipboard('{{ host.facts.ansible_fqdn|escapejs }}')" title="Copy FQDN" aria-label="Copy FQDN">
+                        <button class="copy-btn" onclick="copyToClipboard('{{ host.facts.ansible_fqdn|escapejs }}', this)" title="Copy FQDN" aria-label="Copy FQDN">
                             <i class="bi bi-clipboard"></i>
                         </button>
                     </div>
@@ -383,7 +383,7 @@
                             {% for nameserver in host.facts.ansible_dns.nameservers %}
                             <div class="dns-item">
                                 {{ nameserver }}
-                                <button class="copy-btn" onclick="copyToClipboard('{{ nameserver|escapejs }}')" title="Copy DNS" aria-label="Copy DNS server {{ nameserver }}">
+                                <button class="copy-btn" onclick="copyToClipboard('{{ nameserver|escapejs }}', this)" title="Copy DNS" aria-label="Copy DNS server {{ nameserver }}">
                                     <i class="bi bi-clipboard"></i>
                                 </button>
                             </div>
@@ -413,7 +413,7 @@
                                 <span>IPv4:</span>
                                 <span class="d-flex align-items-center gap-2">
                                     {{ host.facts.ansible_default_ipv4.address }}{% if host.facts.ansible_default_ipv4.netmask %}/{{ host.facts.ansible_default_ipv4.netmask }}{% endif %}
-                                    <button class="copy-btn" onclick="copyToClipboard('{{ host.facts.ansible_default_ipv4.address|escapejs }}')" title="Copy IP" aria-label="Copy IP address">
+                                    <button class="copy-btn" onclick="copyToClipboard('{{ host.facts.ansible_default_ipv4.address|escapejs }}', this)" title="Copy IP" aria-label="Copy IP address">
                                         <i class="bi bi-clipboard"></i>
                                     </button>
                                 </span>
@@ -424,7 +424,7 @@
                                 <span>MAC:</span>
                                 <span class="d-flex align-items-center gap-2">
                                     {{ host.facts.ansible_default_ipv4.macaddress }}
-                                    <button class="copy-btn" onclick="copyToClipboard('{{ host.facts.ansible_default_ipv4.macaddress|escapejs }}')" title="Copy MAC" aria-label="Copy MAC address">
+                                    <button class="copy-btn" onclick="copyToClipboard('{{ host.facts.ansible_default_ipv4.macaddress|escapejs }}', this)" title="Copy MAC" aria-label="Copy MAC address">
                                         <i class="bi bi-clipboard"></i>
                                     </button>
                                 </span>
@@ -456,7 +456,7 @@
                                 <span>IPv6:</span>
                                 <span class="d-flex align-items-center gap-2">
                                     {{ host.facts.ansible_default_ipv6.address }}{% if host.facts.ansible_default_ipv6.prefix %}/{{ host.facts.ansible_default_ipv6.prefix }}{% endif %}
-                                    <button class="copy-btn" onclick="copyToClipboard('{{ host.facts.ansible_default_ipv6.address|escapejs }}')" title="Copy IPv6" aria-label="Copy IPv6 address">
+                                    <button class="copy-btn" onclick="copyToClipboard('{{ host.facts.ansible_default_ipv6.address|escapejs }}', this)" title="Copy IPv6" aria-label="Copy IPv6 address">
                                         <i class="bi bi-clipboard"></i>
                                     </button>
                                 </span>
@@ -467,7 +467,7 @@
                                 <span>MAC:</span>
                                 <span class="d-flex align-items-center gap-2">
                                     {{ host.facts.ansible_default_ipv6.macaddress }}
-                                    <button class="copy-btn" onclick="copyToClipboard('{{ host.facts.ansible_default_ipv6.macaddress|escapejs }}')" title="Copy MAC" aria-label="Copy MAC address">
+                                    <button class="copy-btn" onclick="copyToClipboard('{{ host.facts.ansible_default_ipv6.macaddress|escapejs }}', this)" title="Copy MAC" aria-label="Copy MAC address">
                                         <i class="bi bi-clipboard"></i>
                                     </button>
                                 </span>
@@ -509,7 +509,7 @@
                                     <span>IPv4:</span>
                                     <span class="d-flex align-items-center gap-2">
                                         {{ interface_data.ipv4.address }}{% if interface_data.ipv4.netmask %}/{{ interface_data.ipv4.netmask }}{% endif %}
-                                        <button class="copy-btn" onclick="copyToClipboard('{{ interface_data.ipv4.address|escapejs }}')" title="Copy IP" aria-label="Copy IP address">
+                                        <button class="copy-btn" onclick="copyToClipboard('{{ interface_data.ipv4.address|escapejs }}', this)" title="Copy IP" aria-label="Copy IP address">
                                             <i class="bi bi-clipboard"></i>
                                         </button>
                                     </span>
@@ -521,7 +521,7 @@
                                     <span>IPv6:</span>
                                     <span class="d-flex align-items-center gap-2">
                                         {{ ipv6.address }}{% if ipv6.prefix %}/{{ ipv6.prefix }}{% endif %}
-                                        <button class="copy-btn" onclick="copyToClipboard('{{ ipv6.address|escapejs }}')" title="Copy IPv6" aria-label="Copy IPv6 address">
+                                        <button class="copy-btn" onclick="copyToClipboard('{{ ipv6.address|escapejs }}', this)" title="Copy IPv6" aria-label="Copy IPv6 address">
                                             <i class="bi bi-clipboard"></i>
                                         </button>
                                     </span>
@@ -533,7 +533,7 @@
                                     <span>MAC:</span>
                                     <span class="d-flex align-items-center gap-2">
                                         {{ interface_data.macaddress }}
-                                        <button class="copy-btn" onclick="copyToClipboard('{{ interface_data.macaddress|escapejs }}')" title="Copy MAC" aria-label="Copy MAC address">
+                                        <button class="copy-btn" onclick="copyToClipboard('{{ interface_data.macaddress|escapejs }}', this)" title="Copy MAC" aria-label="Copy MAC address">
                                             <i class="bi bi-clipboard"></i>
                                         </button>
                                     </span>
@@ -616,19 +616,6 @@
                         <i class="bi bi-search"></i>
                         <p class="mb-0 mt-2">No facts match your search</p>
                     </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Bootstrap Toast for Copy Feedback -->
-        <div class="toast-container position-fixed top-0 end-0 p-3">
-            <div id="copyToast" class="toast align-items-center text-bg-success border-0" role="alert" aria-live="assertive" aria-atomic="true">
-                <div class="d-flex">
-                    <div class="toast-body">
-                        <i class="bi bi-check-circle me-2"></i>
-                        Copied to clipboard!
-                    </div>
-                    <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
                 </div>
             </div>
         </div>
