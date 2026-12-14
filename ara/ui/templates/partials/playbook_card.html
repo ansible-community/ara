@@ -131,30 +131,4 @@
 </div>
 
 <!-- CLI Arguments Modal -->
-<div class="modal fade" id="cli_{{ playbook.id }}" tabindex="-1" aria-labelledby="cli_{{ playbook.id }}" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered modal-lg">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h1 class="modal-title fs-5">Playbook <a href="{% static_url playbook_url %}">#{{ playbook.id }}</a>: CLI Arguments</h1>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-      </div>
-      <div class="modal-body" style="text-align:left;">
-        <ul class="list-group list-group-flush">
-          <li class="list-group-item d-flex justify-content-between align-items-start">
-            <div class="ms-2 me-auto">
-              <div class="fw-bold">Date</div>
-              {{ playbook.started | format_date }}
-            </div>
-          </li>
-          <li class="list-group-item d-flex justify-content-between align-items-start">
-            <div class="ms-2 me-auto">
-              <div class="fw-bold">Path</div>
-              {{ playbook.path | truncatepath:250 }}
-            </div>
-          </li>
-        </ul>
-        {% include "partials/cli_arguments.html" with arguments=playbook.arguments %}
-      </div>
-    </div>
-  </div>
-</div>
+{% include "partials/cli_arguments_modal.html" %}

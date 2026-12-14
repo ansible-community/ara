@@ -166,12 +166,18 @@ GNU General Public License v3.0+ (see COPYING or https://www.gnu.org/licenses/gp
     // Copy to Clipboard
     // =========================================================================
 
-    window.copyToClipboard = function(text, button) {
-        // The single copy implementation every copy button uses. Feedback is an
-        // icon swap on the triggering `button` -- a check, or a cross when the
-        // clipboard refused -- reverted after 1.5s; there is no toast. The
-        // returned Promise never rejects, so inline onclick handlers cannot
-        // leak unhandled rejections.
+    window.copyToClipboard = function(text, button, container) {
+        // The single copy implementation every copy button uses. Feedback is
+        // an icon swap on the triggering `button` -- a check, or a cross when
+        // the clipboard refused -- reverted after 1.5s; there is no toast.
+        // The returned Promise never rejects, so inline onclick handlers
+        // cannot leak unhandled rejections.
+        //
+        // `container` matters inside modals: bootstrap's focus trap steals
+        // focus back to the modal whenever the helper textarea lives outside
+        // it, and an unfocused textarea's selection is silently not copied
+        // (execCommand still reports success). Append the helper to a node
+        // inside the open modal -- or document.body when there is no modal.
         var textToCopy = typeof text === 'string' ? text : JSON.stringify(text);
 
         var swapIcon = function(ok) {
@@ -198,7 +204,8 @@ GNU General Public License v3.0+ (see COPYING or https://www.gnu.org/licenses/gp
         textArea.style.position = 'fixed';
         textArea.style.left = '-999999px';
         textArea.style.top = '-999999px';
-        document.body.appendChild(textArea);
+        var host = container || document.body;
+        host.appendChild(textArea);
         textArea.focus();
         textArea.select();
         var ok = false;
@@ -357,6 +364,80 @@ GNU General Public License v3.0+ (see COPYING or https://www.gnu.org/licenses/gp
     }
 
     // =========================================================================
+    // CLI Arguments modal
+    // =========================================================================
+
+    // The modal partial renders once per playbook row on the index page, so
+    // everything here is scoped through classes inside each .ara-cli-args
+    // root: no document ids.
+    function initCliArguments() {
+        document.querySelectorAll('.ara-cli-args').forEach(function (root) {
+            var body = root.querySelector('.ara-cli-body');
+            var toggle = root.querySelector('.ara-cli-toggle');
+            var search = root.querySelector('.ara-cli-search');
+
+            if (toggle && body) {
+                toggle.addEventListener('click', function () {
+                    // Search writes inline row styles that beat the class rules;
+                    // reset an active filter so the toggle really toggles.
+                    if (search && search.value !== '') {
+                        search.value = '';
+                        search.dispatchEvent(new Event('input'));
+                    }
+                    var show = body.classList.toggle('ara-cli-show-defaults');
+                    toggle.setAttribute('aria-expanded', show ? 'true' : 'false');
+                    var label = toggle.querySelector('.ara-cli-toggle-label');
+                    var icon = toggle.querySelector('.ara-cli-toggle-icon');
+                    if (label) label.textContent = show ? toggle.dataset.labelHide : toggle.dataset.labelShow;
+                    if (icon) icon.className = show ? 'bi bi-chevron-up ara-cli-toggle-icon' : 'bi bi-chevron-down ara-cli-toggle-icon';
+                });
+            }
+
+            if (search && body) {
+                var rows = body.querySelectorAll('tbody tr');
+                var noResults = root.querySelector('.ara-cli-no-results');
+                search.addEventListener('input', function () {
+                    var term = search.value.toLowerCase().trim();
+                    var visible = 0;
+                    rows.forEach(function (row) {
+                        if (term === '') {
+                            // Restore the class-driven default state.
+                            row.style.display = '';
+                            return;
+                        }
+                        var text = (row.dataset.arg || '') + ' ' + row.textContent;
+                        var hit = text.toLowerCase().indexOf(term) > -1;
+                        row.style.display = hit ? 'table-row' : 'none';
+                        if (hit) visible++;
+                    });
+                    if (noResults) noResults.style.display = (term !== '' && visible === 0) ? '' : 'none';
+                });
+                search.addEventListener('keydown', function (e) {
+                    if (e.key === 'Escape') {
+                        search.value = '';
+                        search.dispatchEvent(new Event('input'));
+                    }
+                });
+            }
+
+            // Shared copy implementation (same as the host facts widget),
+            // icon feedback included. The copied text is the code element's
+            // textContent: exactly what the box displays -- continuation
+            // backslashes and the two-space indent are valid shell, so the
+            // command stays pasteable. The helper textarea goes inside the
+            // command box so bootstrap's modal focus trap cannot steal
+            // focus mid-copy.
+            var copy = root.querySelector('.ara-cli-copy');
+            if (copy) {
+                copy.addEventListener('click', function () {
+                    var box = root.querySelector('.ara-cli-command');
+                    window.copyToClipboard(box.querySelector('code').textContent, copy, box);
+                });
+            }
+        });
+    }
+
+    // =========================================================================
     // Single DOMContentLoaded listener
     // =========================================================================
 
@@ -378,5 +459,6 @@ GNU General Public License v3.0+ (see COPYING or https://www.gnu.org/licenses/gp
         new AutoRefresh();
         initTooltips();
         initHostFacts();
+        initCliArguments();
     });
 })();

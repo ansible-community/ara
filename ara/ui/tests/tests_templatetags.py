@@ -20,6 +20,7 @@ from django.test import SimpleTestCase
 from django.utils.dateparse import parse_datetime
 
 from ara.ui.templatetags import (
+    cli_arguments,
     datetime_formatting,
     diff_result,
     exception_escape,
@@ -42,6 +43,7 @@ def filter_of(module, name):
 
 
 MODULES = [
+    cli_arguments,
     datetime_formatting,
     diff_result,
     exception_escape,
@@ -72,6 +74,7 @@ class TemplateTagLoadingTestCase(SimpleTestCase):
         # the whole surface catches a rename or a typo in a registration, which would otherwise
         # render as a missing filter error or, worse, silently change what a page shows.
         expected = {
+            "cli_arguments": {"cli_arguments"},
             "datetime_formatting": {"duration_from_seconds", "format_duration", "format_date", "past_timestamp"},
             "diff_result": {"diff_result"},
             "exception_escape": {"escape_for_exception"},
@@ -96,7 +99,7 @@ class TemplateTagLoadingTestCase(SimpleTestCase):
         html = (
             engines["django"]
             .from_string(
-                "{% load datetime_formatting diff_result exception_escape filetree host_interface "
+                "{% load cli_arguments datetime_formatting diff_result exception_escape filetree host_interface "
                 "number_utils pygments_highlights static_url strip_db truncatepath %}"
                 '{{ "0:05.000700"|format_duration }}§'
                 "{{ 90.5|duration_from_seconds }}§"
@@ -108,10 +111,18 @@ class TemplateTagLoadingTestCase(SimpleTestCase):
                 "{{ 'key: value'|format_yaml }}§{{ 42|format_data }}§"
                 "{% static_url '/playbooks/1.html' %}§"
                 '{{ "/srv/ara-report/ansible.sqlite"|strip_db }}§'
-                '{{ "/a/very/long/path/to/file.yml"|truncatepath:15 }}'
+                '{{ "/a/very/long/path/to/file.yml"|truncatepath:15 }}§'
+                "{{ empty_args|cli_arguments }}"
             )
             .render(
-                {"static_generation": False, "page": "index", "diffs": {"prepared": "kept"}, "files": [], "facts": {}}
+                {
+                    "static_generation": False,
+                    "page": "index",
+                    "diffs": {"prepared": "kept"},
+                    "files": [],
+                    "facts": {},
+                    "empty_args": {},
+                }
             )
         )
         fields = html.split("§")
@@ -133,6 +144,285 @@ class TemplateTagLoadingTestCase(SimpleTestCase):
         self.assertEqual(fields[11], "/playbooks/1.html")
         self.assertEqual(fields[12], "/srv/ara-report")
         self.assertEqual(fields[13], "...to/file.yml")
+        # Nothing recorded means nothing to reconstruct: the filter returns None so the
+        # template renders its empty state, and the template prints python's None --
+        # every call site guards with {% if cli %}.
+        self.assertEqual(fields[14], "None")
+
+
+class CliArgumentsTestCase(SimpleTestCase):
+    """
+    The CLI arguments filter the modal is built from: what reaches the reconstructed command,
+    what only the raw table shows, and what nothing may present as if it had been recorded.
+    """
+
+    SENTINEL = cli_arguments.IGNORED_ARGUMENT
+
+    def cli(self, arguments, name=None, labels=()):
+        # The filter takes the serialized playbook; this is the shape it reads.
+        return filter_of(cli_arguments, "cli_arguments")(
+            {
+                "arguments": arguments,
+                "name": name,
+                "labels": [{"id": i, "name": label} for i, label in enumerate(labels, start=1)],
+            }
+        )
+
+    def reconstruct(self, result):
+        """
+        Render ``lines`` back to the plain text of each command line -- the same tokens, joined
+        by the same single spaces, that the template lays out.
+        """
+        return [" ".join(token["t"] for token in line) for line in result["lines"]]
+
+    def test_nothing_recorded_or_nonsense_renders_nothing(self):
+        # A playbook from before arguments were recorded, or a value that is not the dict the
+        # callback stores: the caller renders its empty state instead of an empty command.
+        for arguments in (None, {}, [], "forks=1"):
+            with self.subTest(arguments=arguments):
+                self.assertIsNone(self.cli(arguments))
+        for playbook in (None, "deploy.yaml"):
+            with self.subTest(playbook=playbook):
+                self.assertIsNone(filter_of(cli_arguments, "cli_arguments")(playbook))
+
+    def test_reconstruction_keeps_what_describes_the_run(self):
+        result = self.cli(
+            {
+                "forks": 7,
+                "become": True,
+                "become_method": "sudo",
+                "verbosity": 0,
+                "connection": "smart",
+                "inventory": ["/etc/ansible/hosts"],
+                "tags": ["all"],
+                "args": ["site.yml"],
+            }
+        )
+        lines = self.reconstruct(result)
+        self.assertEqual(lines[0].split()[0], "ansible-playbook")
+        full = " ".join(lines)
+        self.assertIn("--forks 7", full)
+        self.assertIn("--become", full)
+        self.assertIn("site.yml", full)
+        # Defaults and ansible's own settings describe nothing about this run: forks, become
+        # and the playbook file stay, everything equal to a built-in default disappears.
+        for hidden in ("--connection", "--inventory", "--tags"):
+            self.assertNotIn(hidden, full)
+        self.assertNotIn("-v", [token for line in lines for token in line.split() if token.startswith("-")])
+        # An unset become_method says nothing even though the flag could be printed.
+        self.assertNotIn("--become-method", full)
+        rows = {row["key"]: row for row in result["rows"]}
+        self.assertEqual(rows["forks"]["value"], "7")
+        self.assertEqual(rows["become_method"]["value"], "sudo")
+        self.assertEqual(result["total"], 8)
+        self.assertEqual(result["unset"], 5)
+
+    def test_become_dependents_only_mean_something_with_become(self):
+        # ansible always records become_method and become_user even without --become; printing
+        # them alone would reconstruct a command that never asked for privilege escalation.
+        full = " ".join(self.reconstruct(self.cli({"become_method": "firejail", "become_user": "root"})))
+        self.assertEqual(full, "ansible-playbook")
+        full = " ".join(
+            self.reconstruct(self.cli({"become": True, "become_method": "firejail", "become_user": "root"}))
+        )
+        self.assertIn("--become-method firejail", full)
+        self.assertIn("--become-user root", full)
+
+    def test_ad_hoc_run_is_the_ansible_program(self):
+        # The callback records module_name for `ansible` invocations; timeout 10 was that
+        # command's built-in default, so it says nothing about the run either.
+        result = self.cli({"module_name": "ping", "timeout": 10, "args": ["all"]})
+        lines = self.reconstruct(result)
+        self.assertEqual(lines[0].split()[0], "ansible")
+        full = " ".join(lines)
+        self.assertIn("--module-name ping", full)
+        self.assertNotIn("--timeout", full)
+        # A timeout that is not the default is the user's and does show; ansible-playbook
+        # has no built-in timeout default at all.
+        full = " ".join(self.reconstruct(self.cli({"module_name": "ping", "timeout": 30})))
+        self.assertIn("--timeout 30", full)
+        full = " ".join(self.reconstruct(self.cli({"timeout": 10})))
+        self.assertIn("--timeout 10", full)
+
+    def test_ignored_arguments_never_reach_the_command(self):
+        # The callback replaces ignored arguments with a sentinel sentence; quoting it into a
+        # copyable command would reconstruct an argument nobody typed with a value that is not
+        # one. Only the raw table's badge may mention it.
+        result = self.cli({"extra_vars": self.SENTINEL, "forks": 7})
+        full = " ".join(self.reconstruct(result))
+        self.assertNotIn("--extra-vars", full)
+        self.assertNotIn("-e ", full)
+        self.assertNotIn("ignored", full)
+        rows = {row["key"]: row for row in result["rows"]}
+        self.assertTrue(rows["extra_vars"]["ignored"])
+        # Ignored is not unset: something was typed, ara just did not keep it.
+        self.assertFalse(rows["extra_vars"]["unset"])
+        self.assertIn("--forks 7", full)
+        # The same holds for a positional: ignored_arguments is configurable and the callback
+        # replaces whatever key it names, playbook path included.
+        result = self.cli({"args": self.SENTINEL, "check": True})
+        self.assertEqual(self.reconstruct(result), ["ansible-playbook --check"])
+        rows = {row["key"]: row for row in result["rows"]}
+        self.assertTrue(rows["args"]["ignored"])
+        # And for a list holding the sentinel (hand-posted data): badged, never printed.
+        result = self.cli({"inventory": [self.SENTINEL]})
+        self.assertEqual(self.reconstruct(result), ["ansible-playbook"])
+        rows = {row["key"]: row for row in result["rows"]}
+        self.assertTrue(rows["inventory"]["ignored"])
+
+    def test_extra_vars_are_quoted_one_flag_per_pair(self):
+        full = " ".join(self.reconstruct(self.cli({"extra_vars": ["env=prod", "motd=hello world"]})))
+        # -e, not --extra-vars: the short form keeps the reconstruction short
+        # even for runs with many pairs, and pastes back identically.
+        self.assertEqual(full.count("-e"), 2)
+        self.assertIn("-e env=prod", full)
+        # Values with characters a shell would take apart are quoted, so the copied
+        # command pastes back intact.
+        self.assertIn("'motd=hello world'", full)
+
+    def test_recorded_name_and_labels_replay_as_extra_vars(self):
+        # ara_playbook_name and ara_playbook_labels are variables that usually ride in on -e;
+        # their contents are ignored with extra_vars by default, and the playbook row is what
+        # survived. Replaying them as -e pairs completes the reconstruction and pastes back
+        # with the same name and labels.
+        result = self.reconstruct(
+            self.cli({"args": ["/srv/deploy.yaml"]}, name="deploy web tier", labels=["ui-demo", "somethingelse"])
+        )
+        self.assertIn("-e ara_playbook_name='deploy web tier'", result)
+        self.assertIn("-e ara_playbook_labels=ui-demo,somethingelse", result)
+        self.assertEqual(result[-1], "/srv/deploy.yaml")
+        # Name and labels follow the user's own extra-vars and precede the path.
+        both = self.reconstruct(self.cli({"extra_vars": ["env=prod"], "args": ["/srv/deploy.yaml"]}, name="nightly"))
+        both_text = " ".join(both)
+        self.assertLess(both_text.index("-e env=prod"), both_text.index("-e ara_playbook_name=nightly"))
+        # Nothing recorded, nothing fabricated: labels start empty and name defaults null.
+        self.assertEqual(
+            self.reconstruct(self.cli({"args": ["/srv/deploy.yaml"]})),
+            ["ansible-playbook", "/srv/deploy.yaml"],
+        )
+
+    def test_list_flags_join_or_repeat(self):
+        full = " ".join(
+            self.reconstruct(
+                self.cli(
+                    {
+                        "tags": ["web", "db"],
+                        "inventory": ["/infra/a.ini", "/infra/b.ini"],
+                        "vault_ids": ["@prompt:1", "prompt:2"],
+                    }
+                )
+            )
+        )
+        self.assertIn("--tags web,db", full)
+        self.assertEqual(full.count("--inventory"), 2)
+        self.assertEqual(full.count("--vault-id"), 2)
+
+    def test_poll_zero_is_the_user_s_fire_and_forget(self):
+        # The zero-means-off rule is for --background and --task-timeout; --poll 0 is never
+        # the built-in 15 and changes how the run behaved, so hiding it would silently alter
+        # the meaning of the pasted command.
+        full = " ".join(self.reconstruct(self.cli({"poll_interval": 0})))
+        self.assertIn("--poll 0", full)
+        # The built-in default still disappears.
+        full = " ".join(self.reconstruct(self.cli({"poll_interval": 15})))
+        self.assertNotIn("--poll", full)
+
+    def test_unknown_options_stay_visible_but_unflagged(self):
+        # Options added by future ansible-core versions must not be dropped and must not be
+        # guessed at: they skip the reconstruction and count as set in the raw table.
+        result = self.cli({"some_future_option": 7, "another_one": {"nested": [1]}})
+        self.assertEqual(self.reconstruct(result), ["ansible-playbook"])
+        rows = {row["key"]: row for row in result["rows"]}
+        self.assertEqual(sorted(rows), ["another_one", "some_future_option"])
+        self.assertFalse(rows["some_future_option"]["unset"])
+        self.assertEqual(rows["some_future_option"]["value"], "7")
+        self.assertEqual(result["unset"], 0)
+        self.assertEqual(result["total"], 2)
+
+    def test_rows_carry_display_values_for_the_table(self):
+        rows = self.cli({"tags": ["all"], "verbosity": 0, "forks": 7})["rows"]
+        # Rows are sorted by argument name; values render the way a table cell reads them.
+        self.assertEqual([row["key"] for row in rows], ["forks", "tags", "verbosity"])
+        self.assertEqual(rows[1], {"key": "tags", "value": "all", "unset": True, "ignored": False})
+        self.assertEqual(rows[0]["value"], "7")
+        self.assertFalse(rows[0]["unset"])
+
+    def test_long_values_get_a_line_of_their_own(self):
+        # The display wraps the command with backslash continuations: the program leads its
+        # line with the posture flags, short flags pack onto a shared line while a long path
+        # is placed alone where it cannot break mid-path.
+        lines = self.reconstruct(self.cli({"check": True, "diff": True}))
+        self.assertEqual(lines, ["ansible-playbook --check --diff"])
+        lines = self.reconstruct(self.cli({"forks": 7, "args": ["tests/integration/benchmark.yaml"]}))
+        self.assertEqual(lines, ["ansible-playbook --forks 7", "tests/integration/benchmark.yaml"])
+        # A long value travels alone even on a flag group, not just as a positional.
+        long_task = "Configure web tier for the staging environment"
+        lines = self.reconstruct(self.cli({"check": True, "start_at_task": long_task}))
+        self.assertEqual(lines[0], "ansible-playbook --check")
+        self.assertEqual(lines[-1], "--start-at-task '%s'" % long_task)
+
+    def test_headline_flags_lead_the_program_line(self):
+        # The flags describing the posture of a run -- how verbose, dry-run, diffing,
+        # escalating, how fast -- are what a reader scans for first, so they share the
+        # program's line instead of being packed, in this order.
+        lines = self.reconstruct(
+            self.cli(
+                {
+                    "verbosity": 2,
+                    "check": True,
+                    "diff": True,
+                    "become": True,
+                    "timeout": 30,
+                    "forks": 20,
+                    "flush_cache": True,
+                    "force_handlers": True,
+                    "args": ["/srv/deploy.yaml"],
+                }
+            )
+        )
+        self.assertEqual(lines[0], "ansible-playbook -vv --check --diff --become --timeout 30 --forks 20")
+        self.assertIn("--flush-cache --force-handlers", " ".join(lines))
+        self.assertEqual(lines[-1], "/srv/deploy.yaml")
+        # Verbosity renders its flag at any level, and even a lone -vvv earns the first line
+        # -- the program never sits alone above a run whose loudest trait was verbosity.
+        self.assertEqual(self.reconstruct(self.cli({"verbosity": 3})), ["ansible-playbook -vvv"])
+        # Flags outside the list are packed like always: only the posture of the run leads.
+        lines = self.reconstruct(self.cli({"step": True, "syntax": True}))
+        self.assertEqual(lines, ["ansible-playbook", "--syntax-check --step"])
+
+    def test_related_flags_are_printed_as_groups(self):
+        # ARGS_ORDER is the print order: identity flags neighbor each other, targeting flags
+        # follow, then inventory, then the vault family -- so the packed command reads as
+        # themed lines instead of an alphabetical scatter.
+        result = self.reconstruct(
+            self.cli(
+                {
+                    "check": True,
+                    "start_at_task": "web",
+                    "tags": ["web"],
+                    "remote_user": "deploy",
+                    "vault_ids": ["staging@prompt"],
+                    "skip_tags": ["packages"],
+                    "ask_vault_pass": True,  # nosec B105, not a password
+                    "inventory": ["/infra/prod.ini", "/infra/group_vars"],
+                    "become": True,
+                    "become_user": "root",
+                    "subset": "web:!db",
+                    "flush_cache": True,
+                }
+            )
+        )
+        # Flat text order (headline line first, then packed groups in table order).
+        full = " ".join(result).split()
+        positions = {flag: full.index(flag) for flag in ("--user", "--become-user", "--limit", "--tags", "--skip-tags")}
+        self.assertLess(positions["--user"], positions["--become-user"])
+        self.assertLess(positions["--become-user"], positions["--limit"])
+        self.assertLess(positions["--limit"], positions["--tags"])
+        self.assertLess(positions["--tags"], positions["--skip-tags"])
+        sequence = " ".join(result)
+        self.assertLess(sequence.index("--skip-tags"), sequence.index("--inventory"))
+        # The vault family stays together, and nothing else interleaves between the two.
+        self.assertIn("--ask-vault-pass --vault-id staging@prompt", sequence)
 
 
 class DurationFormattingTestCase(SimpleTestCase):

@@ -1,0 +1,19 @@
+{% load static_url %}
+{# CLI arguments modal: included by both playbook views; `playbook` and `playbook_url` must be in the including context. #}
+<div class="modal fade" id="cli_{{ playbook.id }}" tabindex="-1" aria-labelledby="cli_title_{{ playbook.id }}" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h1 class="modal-title fs-6 d-flex align-items-center gap-2" id="cli_title_{{ playbook.id }}">
+          <i class="bi bi-terminal"></i>
+          <span>CLI arguments</span>
+          <a href="{% static_url playbook_url %}" class="btn btn-sm btn-outline-secondary py-0 px-2 text-truncate" style="max-width: 55%;" title="{{ playbook.path }}">#{{ playbook.id }} · {% if playbook.name %}{{ playbook.name|truncatechars:40 }}{% else %}{{ playbook.path|truncatechars:60 }}{% endif %}</a>
+        </h1>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body" style="text-align:left;">
+        {% include "partials/cli_arguments.html" with playbook=playbook %}
+      </div>
+    </div>
+  </div>
+</div>

@@ -1098,3 +1098,68 @@
     grid-template-columns: repeat(3, 1fr);
   }
 }
+
+/* ==========================================================================
+   CLI arguments modal (partials/cli_arguments.html)
+   ========================================================================== */
+
+.ara-cli-command pre,
+.ara-cli-command code {
+  font-size: 0.8125rem;
+  background: transparent;
+  padding-left: 0; /* .codehilite's padding would inset the command */
+  white-space: pre-wrap;
+  /* Wrap between tokens, never mid-path: break-word only as a last resort
+     for a single value wider than the box (break-all chopped paths). */
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+/* Tokens are pygments classes inside .codehilite (see the cli_arguments
+   templatetag), so the colors come from pygments-{light,dark}.css and always
+   match the file views' syntax theme -- except the program: it is a brand
+   moment, not syntax, and the palettes disagree on it (green in light, teal
+   in dark). One ara green in both themes; the extra class beats the pygments
+   rules regardless of stylesheet order. */
+.ara-cli-command .codehilite .nb {
+  color: #22b573;
+  font-weight: 600;
+}
+
+.ara-cli-caption {
+  font-size: 0.75rem;
+}
+
+/* The reconstruction note: styled as an info callout so it reads as
+   documentation of the box above, not as a caption of it. Tightly padded
+   and flush left; the <p> carries the text so it wraps like prose. */
+.ara-cli-note {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  color: var(--bs-info-text-emphasis);
+  background: var(--bs-info-bg-subtle);
+  border: 1px solid var(--bs-info-border-subtle);
+  border-radius: var(--bs-border-radius);
+  padding: 0.375rem 0.5rem;
+}
+
+.ara-cli-note p {
+  margin: 0;
+}
+
+/* Rows for unset or default arguments stay in the DOM (search works on them)
+   but are hidden until the modal reveals them. */
+.ara-cli-body tr.ara-cli-unset {
+  display: none;
+}
+
+.ara-cli-body.ara-cli-show-defaults tr.ara-cli-unset {
+  display: table-row;
+}
+
+.ara-cli-table-scroll {
+  max-height: 50vh;
+  overflow-y: auto;
+}
